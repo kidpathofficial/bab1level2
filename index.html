@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Padan & Eja Haiwan</title>
+
+<style>
+:root {
+    --primary: #a29bfe;
+    --accent: #ff8787;
+    --bg: url('background.png') no-repeat center center fixed;
+}
+
+body {
+    font-family: 'Segoe UI', 'Comic Sans MS', cursive;
+    background: var(--bg);
+    background-size: cover;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 20px;
+}
+
+h1 {
+    color: #d63031;
+    text-shadow: 2px 2px 8px white;
+}
+
+.instruction {
+    background: rgba(255,255,255,0.85);
+    padding: 10px 20px;
+    border-radius: 20px;
+    font-weight: bold;
+    margin-bottom: 15px;
+}
+
+.game-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    max-width: 600px;
+    width: 100%;
+}
+
+.card {
+    aspect-ratio: 1/1;
+    perspective: 1000px;
+    cursor: pointer;
+}
+
+.card-inner {
+    width: 100%;
+    height: 100%;
+    transition: 0.6s;
+    transform-style: preserve-3d;
+    position: relative;
+}
+
+.card.flipped .card-inner {
+    transform: rotateY(180deg);
+}
+
+.card-front, .card-back {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 20px;
+    backface-visibility: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 4px solid white;
+}
+
+.card-front {
+    background: var(--primary);
+    color: white;
+    font-size: 2rem;
+}
+
+.card-back {
+    transform: rotateY(180deg);
+    background: white;
+}
+
+.card-back img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.audio-container {
+    background: rgba(255,255,255,0.9);
+    padding: 10px 20px;
+    border-radius: 50px;
+    margin-bottom: 15px;
+}
+
+.btn {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 20px;
+    background: var(--accent);
+    color: white;
+    cursor: pointer;
+}
+
+#answer-modal,
+#message {
+    display:none;
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    background:white;
+    padding:20px;
+    border-radius:20px;
+    text-align:center;
+    box-shadow:0 5px 20px rgba(0,0,0,0.3);
+}
+</style>
+</head>
+
+<body>
+
+<h1>🐾 Padan & Eja Haiwan 🐾</h1>
+
+<p class="instruction">
+👉 Pusingkan kad dan padankan gambar haiwan yang sama!
+</p>
+
+<div class="audio-container">
+    <button class="btn" onclick="toggleMusic()" id="musicBtn">
+        ▶ Main Muzik 🎵
+    </button>
+
+    <audio id="bgm" loop preload="auto">
+        <source src="music.mp3" type="audio/mpeg">
+    </audio>
+</div>
+
+<div class="game-grid" id="game-grid"></div>
+
+<div id="answer-modal">
+    <p>✍️ Taip nama haiwan:</p>
+
+    <input id="animal-input" type="text">
+
+    <br><br>
+
+    <button class="btn" onclick="submitAnswer()">
+        Hantar Jawapan
+    </button>
+</div>
+
+<div id="message">
+    <h2 id="grade-text"></h2>
+    <p id="score-details"></p>
+
+    <button class="btn" onclick="resetGame()">
+        Main Semula
+    </button>
+</div>
+
+<script>
+
+const animals = [
+    { name: 'ular', img: 'ular.png' },
+    { name: 'gajah', img: 'gajah.png' },
+    { name: 'monyet', img: 'monyet.png' },
+    { name: 'harimau', img: 'harimau.png' }
+];
+
+let cards = [...animals, ...animals];
+let flippedCards = [];
+let matchedPairs = 0;
+let moves = 0;
+let canFlip = true;
+let started = false;
+
+const grid = document.getElementById('game-grid');
+const modal = document.getElementById('answer-modal');
+const input = document.getElementById('animal-input');
+const message = document.getElementById('message');
+
+const bgm = document.getElementById('bgm');
+const musicBtn = document.getElementById('musicBtn');
+
+function speak(text) {
+
+    window.speechSynthesis.cancel();
+
+    const msg = new SpeechSynthesisUtterance(text);
+
+    msg.lang = "ms-MY";
+    msg.rate = 0.85;
+    msg.pitch = 1.3;
+
+    window.speechSynthesis.speak(msg);
+}
+
+function toggleMusic() {
+
+    bgm.volume = 0.6;
+
+    if (bgm.paused) {
+
+        bgm.play().then(() => {
+            musicBtn.innerText = "⏸ Henti Muzik 🎵";
+        });
+
+    } else {
+
+        bgm.pause();
+        musicBtn.innerText = "▶ Main Muzik 🎵";
+    }
+}
+
+document.body.addEventListener("click", function unlockAudio() {
+
+    bgm.play().then(() => bgm.pause());
+
+    document.body.removeEventListener("click", unlockAudio);
+
+});
+
+function shuffle(arr) {
+    return arr.sort(() => Math.random() - 0.5);
+}
+
+function createBoard() {
+
+    grid.innerHTML = '';
+
+    shuffle(cards).forEach(animal => {
+
+        const card = document.createElement('div');
+
+        card.className = 'card';
+        card.dataset.name = animal.name;
+
+        card.innerHTML = `
+        <div class="card-inner">
+            <div class="card-front">?</div>
+            <div class="card-back">
+                <img src="${animal.img}">
+            </div>
+        </div>`;
+
+        card.onclick = flipCard;
+
+        grid.appendChild(card);
+    });
+
+    setTimeout(() => {
+        speak("Pusingkan kad.");
+    }, 500);
+}
+
+function flipCard() {
+
+    if (!started) {
+        speak("Pusingkan kad.");
+        started = true;
+    }
+
+    if (!canFlip ||
+        this.classList.contains('flipped') ||
+        flippedCards.length >= 2) return;
+
+    this.classList.add('flipped');
+
+    flippedCards.push(this);
+
+    if (flippedCards.length === 2) {
+
+        moves++;
+
+        checkMatch();
+    }
+}
+
+function checkMatch() {
+
+    canFlip = false;
+
+    const [a, b] = flippedCards;
+
+    if (a.dataset.name === b.dataset.name) {
+
+        setTimeout(() => {
+
+            speak("Bagus! Apakah nama haiwan ini?");
+
+            modal.style.display = 'block';
+
+        }, 500);
+
+    } else {
+
+        speak("Oops. Cuba lagi.");
+
+        setTimeout(() => {
+
+            a.classList.remove('flipped');
+            b.classList.remove('flipped');
+
+            flippedCards = [];
+
+            canFlip = true;
+
+        }, 1000);
+    }
+}
+
+function submitAnswer() {
+
+    const answer = input.value.toLowerCase();
+    const correct = flippedCards[0].dataset.name.toLowerCase();
+
+    if (answer === correct) {
+
+        speak("Syabas! Jawapan betul.");
+
+        matchedPairs++;
+
+        modal.style.display = 'none';
+
+        input.value = '';
+
+        flippedCards = [];
+
+        canFlip = true;
+
+        if (matchedPairs === animals.length)
+            endGame();
+
+    } else {
+
+        speak("Cuba lagi.");
+
+        flippedCards.forEach(c =>
+            c.classList.remove('flipped'));
+
+        flippedCards = [];
+
+        modal.style.display = 'none';
+
+        input.value = '';
+
+        canFlip = true;
+    }
+}
+
+function endGame() {
+
+    message.style.display = 'block';
+
+    document.getElementById('grade-text').innerText =
+        "🏆 Tahniah!";
+
+    document.getElementById('score-details').innerText =
+        `Bilangan Cubaan: ${moves}`;
+
+    speak("Tahniah. Anda telah berjaya menamatkan permainan.");
+}
+
+function resetGame() {
+
+    moves = 0;
+    matchedPairs = 0;
+    flippedCards = [];
+    canFlip = true;
+    started = false;
+
+    message.style.display = 'none';
+
+    createBoard();
+}
+
+createBoard();
+
+</script>
+
+</body>
+</html>
